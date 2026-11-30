@@ -71,7 +71,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 PlayMission);
             yield return new Tool("save_game",
                 "Saves the game as it is now, as a quicksave does, to saves/<folder>/<save>.sfs, overwriting it. " +
-                "Saved from flight, the save opens in flight.",
+                "Saved from flight, the save opens in flight; refused, as a quicksave is, when the game is not clear to save " +
+                "(a kerbal on a ladder, a vessel moving over the ground, throttled up...).",
                 Schema.Object(
                     Schema.P("save", "string", "the save's name, without .sfs", true),
                     Schema.P("folder", "string", "the game's folder under saves/ (default: the game being played)")),
@@ -407,6 +408,20 @@ namespace com.github.lhervier.ksp.util.mcpserver
             if (!Sandbox.Allows(call, SavePath(folder, save + ".sfs")))
             {
                 yield break;
+            }
+
+            // A quicksave is refused when the game says it is not clear to save (a kerbal on a ladder, a vessel
+            // moving over the ground, throttled up...): such a save loads into a state the game never writes, a
+            // kerbal on a ladder pulling its vessel over at the load.
+            if (HighLogic.LoadedSceneIsFlight)
+            {
+                ClearToSaveStatus status = FlightGlobals.ClearToSave();
+                if (status != ClearToSaveStatus.CLEAR)
+                {
+                    call.Fail("Not clear to save (" + status + "): "
+                              + FlightGlobals.GetNotClearToSaveStatusReason(status, "save"));
+                    yield break;
+                }
             }
 
             // What a quicksave does: the game brought up to date, set to open in the scene it was saved from.
