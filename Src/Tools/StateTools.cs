@@ -25,7 +25,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 Schema.Object(), GetFloatingOrigin) { Concurrent = true };
             yield return new Tool("list_vessels",
                 "Lists the vessels of the game: id, name, situation, body, whether each is loaded and packed, " +
-                "whether it is the active vessel or its target, and its distance from the active vessel in metres.",
+                "whether it is the active vessel or its target, its distance from the active vessel in metres, " +
+                "and its speed relative to the surface (srfSpeed, m/s).",
                 Schema.Object(), ListVessels) { Concurrent = true };
             yield return new Tool("get_terrain",
                 "Reads the terrain of a body at a point, as the game computes it: the body's radius, the height " +
@@ -91,7 +92,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     { "packed", v.packed },
                     { "active", v == active },
                     { "target", v == targetVessel },
-                    { "distance", active != null ? Vector3d.Distance(v.GetWorldPos3D(), active.GetWorldPos3D()) : double.NaN }
+                    { "distance", active != null ? Vector3d.Distance(v.GetWorldPos3D(), active.GetWorldPos3D()) : double.NaN },
+                    // What a player sees as the vessel moving or lying still: lets a script wait for parts to rest.
+                    { "srfSpeed", v.srfSpeed }
                 });
             }
             call.Text(vessels);
