@@ -26,7 +26,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
             yield return new Tool("list_vessels",
                 "Lists the vessels of the game: id, name, situation, body, whether each is loaded and packed, " +
                 "whether it is the active vessel or its target, its distance from the active vessel in metres, " +
-                "and its speed relative to the surface (srfSpeed, m/s).",
+                "its speed relative to the surface (srfSpeed, m/s), and its position in the rotating frame of " +
+                "its body (surfacePosition: x, y, z in metres from the body's centre), fixed for a vessel at rest.",
                 Schema.Object(), ListVessels) { Concurrent = true };
             yield return new Tool("get_terrain",
                 "Reads the terrain of a body at a point, as the game computes it: the body's radius, the height " +
@@ -66,6 +67,19 @@ namespace com.github.lhervier.ksp.util.mcpserver
             yield break;
         }
 
+        /// <summary>The vessel's position relative to the centre of its body, in the body's own rotating frame (the
+        /// frame of latitude and longitude), in metres: fixed for a vessel at rest on the ground. Computed in
+        /// double from the vessel's world position, which lies near the floating origin; null without a body.</summary>
+        private static Dictionary<string, object> SurfacePosition(Vessel v)
+        {
+            if (v.mainBody == null)
+            {
+                return null;
+            }
+            Vector3d p = v.mainBody.GetRelSurfacePosition(v.GetWorldPos3D());
+            return new Dictionary<string, object> { { "x", p.x }, { "y", p.y }, { "z", p.z } };
+        }
+
         private static IEnumerator ListVessels(ToolCall call)
         {
             if (!Require.FlightScene(call))
@@ -94,7 +108,10 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     { "target", v == targetVessel },
                     { "distance", active != null ? Vector3d.Distance(v.GetWorldPos3D(), active.GetWorldPos3D()) : double.NaN },
                     // What a player sees as the vessel moving or lying still: lets a script wait for parts to rest.
-                    { "srfSpeed", v.srfSpeed }
+                    { "srfSpeed", v.srfSpeed },
+                    // Where it is in the frame of its body, in metres and in double precision: lets a script tell
+                    // a vessel lying still from one that moves when srfSpeed keeps a few mm/s of a resting body.
+                    { "surfacePosition", SurfacePosition(v) }
                 });
             }
             call.Text(vessels);
