@@ -20,11 +20,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
         public static IEnumerable<Tool> All()
         {
             yield return new Tool("screenshot",
-                "Captures the screen as it is drawn, user interface included. Saves it as a PNG when a path is " +
-                "given (relative to the KSP folder, or absolute); returns the image when no path is given, or when " +
-                "return_image is true.",
+                "Captures the screen as it is drawn, user interface included. Saves it when a path is given " +
+                "(relative to the KSP folder, or absolute), as JPEG if the path ends in .jpg or .jpeg, else PNG; " +
+                "returns the image when no path is given, or when return_image is true.",
                 Schema.Object(
-                    Schema.P("path", "string", "where to save the PNG"),
+                    Schema.P("path", "string", "where to save the image"),
+                    Schema.P("format", "string", "png or jpeg (default: from the path's extension, else png)"),
+                    Schema.P("quality", "number", "JPEG quality, 1 to 100 (default 90)"),
                     Schema.P("return_image", "boolean",
                         "whether to return the image (default: true without path, false with one)")),
                 Screenshot) { Concurrent = true };
@@ -398,8 +400,29 @@ namespace com.github.lhervier.ksp.util.mcpserver
             };
         }
 
+        private static readonly Dictionary<string, bool> ImageFormats = new Dictionary<string, bool>
+        {
+            { "png", false },
+            { "jpeg", true }
+        };
+
         private static IEnumerator Screenshot(ToolCall call)
         {
+            string path = call.String("path");
+            string extension = string.IsNullOrEmpty(path) ? "" : Path.GetExtension(path).ToLowerInvariant();
+            bool jpeg;
+            if (!call.Choice("format", extension == ".jpg" || extension == ".jpeg" ? "jpeg" : "png", ImageFormats,
+                    out jpeg))
+            {
+                yield break;
+            }
+            double quality = call.Number("quality", 90);
+            if (jpeg && !(quality >= 1 && quality <= 100))
+            {
+                call.Fail("quality: 1 to 100");
+                yield break;
+            }
+
             yield return new WaitForEndOfFrame();
             Texture2D texture = ScreenCapture.CaptureScreenshotAsTexture();
             // The screen's alpha is whatever the shaders wrote, and the terrain's writes zero: kept, the ground
@@ -407,11 +430,10 @@ namespace com.github.lhervier.ksp.util.mcpserver
             Texture2D opaque = new Texture2D(texture.width, texture.height, TextureFormat.RGB24, false);
             opaque.SetPixels32(texture.GetPixels32());
             opaque.Apply();
-            byte[] png = opaque.EncodeToPNG();
+            byte[] image = jpeg ? opaque.EncodeToJPG((int)Math.Round(quality)) : opaque.EncodeToPNG();
             UnityEngine.Object.Destroy(texture);
             UnityEngine.Object.Destroy(opaque);
 
-            string path = call.String("path");
             if (!string.IsNullOrEmpty(path))
             {
                 if (!Path.IsPathRooted(path))
@@ -427,13 +449,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 {
                     Directory.CreateDirectory(directory);
                 }
-                File.WriteAllBytes(path, png);
-                call.Text("Saved " + Path.GetFullPath(path) + " (" + png.Length + " bytes)");
+                File.WriteAllBytes(path, image);
+                call.Text("Saved " + Path.GetFullPath(path) + " (" + image.Length + " bytes)");
             }
             // a saved capture is meant to be read later, reduced: returned only when asked
             if (call.Bool("return_image", string.IsNullOrEmpty(path)))
             {
-                call.Png(png);
+                call.Image(image, jpeg ? "image/jpeg" : "image/png");
             }
         }
 

@@ -34,14 +34,14 @@ namespace com.github.lhervier.ksp.util.mcpserver
             });
         }
 
-        /// <summary>Adds a PNG image item.</summary>
-        public void Png(byte[] png)
+        /// <summary>Adds an image item, its bytes encoded as <paramref name="mimeType"/> says.</summary>
+        public void Image(byte[] bytes, string mimeType)
         {
             Content.Add(new Dictionary<string, object>
             {
                 { "type", "image" },
-                { "data", Convert.ToBase64String(png) },
-                { "mimeType", "image/png" }
+                { "data", Convert.ToBase64String(bytes) },
+                { "mimeType", mimeType }
             });
         }
 
