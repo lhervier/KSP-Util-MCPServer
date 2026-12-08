@@ -72,6 +72,33 @@ namespace com.github.lhervier.ksp.util.mcpserver
             return Math.Asin(Math.Max(-1.0, Math.Min(1.0, sine))) * 180.0 / Math.PI;
         }
 
+        /// <summary>The angle the vessel's control point is banked by around the direction it faces, in degrees:
+        /// 0 with its top (the side opposite its forward axis) as high as it goes, positive to the right (as the
+        /// E key rolls it), in (−180, 180]; 0 when it faces straight up or down.</summary>
+        public static double Roll(Vessel v)
+        {
+            Vector3d up = (v.CoMD - v.mainBody.position).normalized;
+            Transform reference = v.ReferenceTransform;
+            return Roll(up, ((Vector3d)reference.up).normalized, -(Vector3d)reference.forward);
+        }
+
+        /// <summary>The bank of a control point facing <paramref name="nose"/> with its top towards
+        /// <paramref name="top"/>, against the vertical <paramref name="up"/>, as <see cref="Roll(Vessel)"/>
+        /// gives it.</summary>
+        public static double Roll(Vector3d up, Vector3d nose, Vector3d top)
+        {
+            // The top of the control point when level: the vertical, without its part along the nose.
+            Vector3d level = up - nose * Vector3d.Dot(up, nose);
+            if (level.magnitude < 1e-6)
+            {
+                return 0.0;
+            }
+            level = level.normalized;
+            // Its right when level (Unity's frames are left-handed: right = up × forward).
+            Vector3d right = Vector3d.Cross(level, nose);
+            return Math.Atan2(Vector3d.Dot(top, right), Vector3d.Dot(top, level)) * 180.0 / Math.PI;
+        }
+
         /// <summary>
         /// Where a surface point lies from the vessel: <paramref name="northMetres"/> and
         /// <paramref name="eastMetres"/> along the local axes.

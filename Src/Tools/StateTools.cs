@@ -12,6 +12,24 @@ namespace com.github.lhervier.ksp.util.mcpserver
         /// <summary>How long get_state waits for a scene being loaded before it answers anyway.</summary>
         private const float StateLoadSeconds = 4f;
 
+        /// <summary>The buildings being repaired: not intact and not destroyed, as one collapsing is.</summary>
+        private static readonly HashSet<DestructibleBuilding> Repairing = new HashSet<DestructibleBuilding>();
+
+        /// <summary>Notes a building whose repair starts, or ends. Called by the host, which holds the
+        /// subscriptions.</summary>
+        public static void OnRepairing(DestructibleBuilding building, bool repairing)
+        {
+            Repairing.RemoveWhere(b => b == null);
+            if (repairing)
+            {
+                Repairing.Add(building);
+            }
+            else
+            {
+                Repairing.Remove(building);
+            }
+        }
+
         public static IEnumerable<Tool> All()
         {
             yield return new Tool("get_state",
@@ -45,6 +63,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 "touches them.",
                 Schema.Object(Schema.P("radius", "number", "metres from the active vessel (default 300)")),
                 ListRocs) { Concurrent = true };
+            yield return new Tool("list_buildings",
+                "Lists the destructible buildings of the space centre the game has loaded, in flight or at the " +
+                "space centre: id, facility, and state as the player sees it: intact, collapsing, destroyed (ruins), " +
+                "or repairing.",
+                Schema.Object(Schema.P("facility", "string",
+                    "only those of a facility, as their ids name it: VehicleAssemblyBuilding, LaunchPad, Runway...")),
+                ListBuildings) { Concurrent = true };
             yield return new Tool("wait",
                 "Waits a number of seconds of real time, letting the game run.",
                 Schema.Object(Schema.P("seconds", "number", "how long", true)),
@@ -237,6 +262,50 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 rocs.Add(entry.Value);
             }
             call.Text(rocs);
+        }
+
+        private static IEnumerator ListBuildings(ToolCall call)
+        {
+            string facility = call.String("facility");
+            List<string> ids = new List<string>(ScenarioDestructibles.protoDestructibles.Keys);
+            ids.Sort(StringComparer.Ordinal);
+            List<object> buildings = new List<object>();
+            foreach (string id in ids)
+            {
+                // The game keeps the ids of every building it has registered, those of the facilities' other levels
+                // included: only one with a building loaded stands at the space centre now.
+                DestructibleBuilding building = null;
+                foreach (DestructibleBuilding b in ScenarioDestructibles.protoDestructibles[id].dBuildingRefs)
+                {
+                    if (b != null)
+                    {
+                        building = b;
+                        break;
+                    }
+                }
+                if (building == null)
+                {
+                    continue;
+                }
+                // "SpaceCenter/VehicleAssemblyBuilding/Facility/VAB2": the facility is its second name.
+                string[] names = id.Split('/');
+                string of = names.Length > 1 ? names[1] : id;
+                if (facility != null && !string.Equals(of, facility, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                // Demolish clears intact at once, and destroyed is set once the collapse has played, seconds later;
+                // Repair clears destroyed at once, and intact is set once the repair has played.
+                buildings.Add(new Dictionary<string, object>
+                {
+                    { "id", id },
+                    { "facility", of },
+                    { "state", building.IsIntact ? "intact" : building.IsDestroyed ? "destroyed"
+                        : Repairing.Contains(building) ? "repairing" : "collapsing" }
+                });
+            }
+            call.Text(buildings);
+            yield break;
         }
 
         private static IEnumerator Wait(ToolCall call)

@@ -49,9 +49,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 SetCheats) { Concurrent = true };
             yield return new Tool("set_position",
                 "Moves the active vessel above a point of a body, as Set Position of Alt+F12, keeping its " +
-                "attitude: leaves the map view, stops the warp, holds it until the ground is built, lowers it to " +
-                "the height asked, lets go, and waits until landed and still. Refuses a point near another " +
-                "vessel.",
+                "attitude or turned to a heading, pitch, roll: leaves the map view, stops the warp, holds it until " +
+                "the ground is built, lowers it to the height asked, lets go, and waits until landed and still. " +
+                "Refuses a point near another vessel.",
                 Schema.Object(
                     Schema.P("body", "string", "the body's name (default: the vessel's)"),
                     Schema.P("latitude", "number", "degrees", true),
@@ -61,6 +61,12 @@ namespace com.github.lhervier.ksp.util.mcpserver
                         "(default 0.05)"),
                     Schema.P("heading", "number",
                         "degrees from north towards east for the control point (default: the current heading)"),
+                    Schema.P("pitch", "number",
+                        "degrees of the control point above the local horizon, -90 to 90 (default: the current " +
+                        "pitch); facing straight up or down, it leans towards heading, which is then needed"),
+                    Schema.P("roll", "number",
+                        "degrees the control point is banked by, positive to the right as the E key rolls " +
+                        "(default: the current roll)"),
                     Schema.P("timeout", "number", "seconds to wait for the vessel to settle once let go (default 60)")),
                 SetPosition);
             yield return new Tool("set_orbit",
@@ -352,21 +358,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 yield break;
             }
 
-            // The attitude against the local horizon, taken where the vessel is now.
-            Quaternion attitude = Quaternion.Inverse(
-                Geo.LocalFrame(placed.mainBody, placed.latitude, placed.longitude, placed.altitude))
-                * placed.vesselTransform.rotation;
-            if (call.Has("heading"))
+            // The attitude against the local horizon, taken where the vessel is now, turned as asked.
+            Quaternion attitude;
+            string refusal = Attitude(call, placed, out attitude);
+            if (refusal != null)
             {
-                // Turned around the local vertical by the difference between the heading asked and the one it has.
-                if (Math.Abs(Geo.Pitch(placed)) > 89.0)
-                {
-                    call.Fail("The control point of " + placed.vesselName + " faces straight up or down: it has no " +
-                        "heading to turn to " + call.Number("heading") + " degrees");
-                    yield break;
-                }
-                float turn = (float)(call.Number("heading") - Geo.Heading(placed));
-                attitude = Quaternion.AngleAxis(turn, Vector3.up) * attitude;
+                call.Fail(refusal);
+                yield break;
             }
 
             // Held with its lowest point a few metres above the terrain, or at the height asked if higher: the
@@ -606,6 +604,91 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 stay.Checks++;
                 stay.Done = stay.Checks >= StayChecks;
             }
+        }
+
+        /// <summary>
+        /// The attitude of the vessel's root against its local horizon (the frame of <see cref="Geo.LocalFrame"/>:
+        /// x east, y up, z north), as it is now, then turned to the pitch, the heading and the roll of its control
+        /// point the call asks, in that order: the pitch about the horizontal axis square to where the control
+        /// point faces (towards the heading asked when it faces straight up or down), keeping its heading and roll;
+        /// the heading about the vertical, keeping its pitch and roll; the roll about where it faces. Null, or why
+        /// it cannot be turned so.
+        /// </summary>
+        private static string Attitude(ToolCall call, Vessel vessel, out Quaternion attitude)
+        {
+            Quaternion toLocal = Quaternion.Inverse(
+                Geo.LocalFrame(vessel.mainBody, vessel.latitude, vessel.longitude, vessel.altitude));
+            attitude = toLocal * vessel.vesselTransform.rotation;
+            // The control point turns with the root: its rotation in the same frame, turned alike.
+            Quaternion control = toLocal * vessel.ReferenceTransform.rotation;
+            string name = "The control point of " + vessel.vesselName;
+
+            if (call.Has("pitch"))
+            {
+                double pitch = call.Number("pitch");
+                if (pitch < -90.0 || pitch > 90.0)
+                {
+                    return "pitch: degrees above the horizon, from -90 to 90";
+                }
+                Vector3 nose = control * Vector3.up;
+                Vector3 level;
+                if (Math.Abs(Elevation(nose)) > 89.0)
+                {
+                    // Facing up or down, it faces no heading of its own to lean towards.
+                    if (!call.Has("heading"))
+                    {
+                        return name + " faces straight up or down: give a heading to lean it towards";
+                    }
+                    double heading = call.Number("heading") * Math.PI / 180.0;
+                    level = new Vector3((float)Math.Sin(heading), 0f, (float)Math.Cos(heading));
+                }
+                else
+                {
+                    level = new Vector3(nose.x, 0f, nose.z).normalized;
+                }
+                double angle = pitch * Math.PI / 180.0;
+                Vector3 aim = level * (float)Math.Cos(angle) + Vector3.up * (float)Math.Sin(angle);
+                // The shortest turn between two directions of the same vertical plane is about the normal of it.
+                Quaternion turn = Quaternion.FromToRotation(nose, aim);
+                attitude = turn * attitude;
+                control = turn * control;
+            }
+
+            if (call.Has("heading"))
+            {
+                // Turned around the local vertical by the difference between the heading asked and the one it has.
+                Vector3 nose = control * Vector3.up;
+                if (Math.Abs(Elevation(nose)) > 89.0)
+                {
+                    return name + " faces straight up or down: it has no heading to turn to " +
+                        call.Number("heading") + " degrees";
+                }
+                double current = Math.Atan2(nose.x, nose.z) * 180.0 / Math.PI;
+                Quaternion turn = Quaternion.AngleAxis((float)(call.Number("heading") - current), Vector3.up);
+                attitude = turn * attitude;
+                control = turn * control;
+            }
+
+            if (call.Has("roll"))
+            {
+                Vector3 nose = control * Vector3.up;
+                if (Math.Abs(Elevation(nose)) > 89.0)
+                {
+                    return name + " faces straight up or down: it has no roll to set; give a pitch too";
+                }
+                // The top of a control point is the side opposite its forward axis.
+                double current = Geo.Roll(Vector3d.up, nose, control * Vector3.back);
+                // A positive angle about the nose turns the top to the left (Unity's frames are left-handed).
+                Quaternion turn = Quaternion.AngleAxis(-(float)Geo.Delta(current, call.Number("roll")), nose);
+                attitude = turn * attitude;
+            }
+            return null;
+        }
+
+        /// <summary>The angle of a unit direction of the local frame above the horizon, in degrees.</summary>
+        private static double Elevation(Vector3 direction)
+        {
+            return Math.Asin(Math.Max(-1.0, Math.Min(1.0, direction.normalized.y))) * 180.0 / Math.PI;
         }
 
         /// <summary>

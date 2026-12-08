@@ -89,6 +89,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
             {
                 GameEvents.onFloatingOriginShift.Remove(OnOriginShift);
                 GameEvents.onFlightReady.Remove(OnFlightReady);
+                GameEvents.OnKSCStructureRepairing.Remove(OnStructureRepairing);
+                GameEvents.OnKSCStructureRepaired.Remove(OnStructureRepaired);
                 GameEvents.onGUIApplicationLauncherReady.Remove(_button.OnLauncherReady);
                 GameEvents.onGUIApplicationLauncherDestroyed.Remove(_button.OnLauncherDestroyed);
                 SceneLoad.Stop();
@@ -163,6 +165,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
             SceneLoad.Start();
             GameEvents.onFloatingOriginShift.Add(OnOriginShift);
             GameEvents.onFlightReady.Add(OnFlightReady);
+            GameEvents.OnKSCStructureRepairing.Add(OnStructureRepairing);
+            GameEvents.OnKSCStructureRepaired.Add(OnStructureRepaired);
             GameEvents.onGUIApplicationLauncherReady.Add(_button.OnLauncherReady);
             GameEvents.onGUIApplicationLauncherDestroyed.Add(_button.OnLauncherDestroyed);
             _subscribed = true;
@@ -178,6 +182,16 @@ namespace com.github.lhervier.ksp.util.mcpserver
         private void OnFlightReady()
         {
             GameState.OnFlightReady();
+        }
+
+        private void OnStructureRepairing(DestructibleBuilding building)
+        {
+            StateTools.OnRepairing(building, true);
+        }
+
+        private void OnStructureRepaired(DestructibleBuilding building)
+        {
+            StateTools.OnRepairing(building, false);
         }
     }
 }
