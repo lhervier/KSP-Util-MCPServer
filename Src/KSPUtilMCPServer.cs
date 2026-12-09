@@ -40,6 +40,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
             tools.AddRange(FlightTools.All());
             tools.AddRange(PartMenuTools.All());
             tools.AddRange(PartViewTools.All());
+            tools.AddRange(StaticViewTools.All());
             tools.AddRange(InventoryTools.All());
             tools.AddRange(DriveTools.All());
             tools.AddRange(WalkTools.All());

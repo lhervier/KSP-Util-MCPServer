@@ -740,7 +740,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
         }
 
         /// <summary>The names of the interface objects drawn at a screen point (from the bottom left corner).</summary>
-        private static List<string> InterfaceAt(Vector2 point)
+        internal static List<string> InterfaceAt(Vector2 point)
         {
             List<string> names = new List<string>();
             EventSystem events = EventSystem.current;
