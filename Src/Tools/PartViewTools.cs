@@ -83,7 +83,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
             yield return new Tool("locate_part",
                 "Finds a part of a loaded vessel on screen: the rectangle of its colliders, the share of it that " +
                 "shows, a point where the mouse would be over it (as mouse_move takes it), its colliders and " +
-                "triggers, and its tilt. find_view first turns the camera to show it best.",
+                "triggers, its tilt, and how it sits on the part it is attached to. find_view first turns the " +
+                "camera to show it best.",
                 Schema.Object(
                     Schema.P("part", "number", "the part's id, as list_parts gives it", true),
                     Schema.P("find_view", "boolean",
@@ -774,6 +775,52 @@ namespace com.github.lhervier.ksp.util.mcpserver
             return colliders;
         }
 
+        /// <summary>
+        /// How a part sits on the part it is attached to, as the player sees it: its parent, the part's position
+        /// and rotation in the parent's frame, and, when both parts have a node facing the other (stack
+        /// attachment), how far apart the two nodes are and the angle between the part's node axis and the
+        /// reversed axis of the parent's node: both 0 for a part seated on its node. Null for a part without a
+        /// parent (the root).
+        /// </summary>
+        private static Dictionary<string, object> Attachment(Part part)
+        {
+            Part parent = part.parent;
+            if (parent == null)
+            {
+                return null;
+            }
+            Transform own = part.transform;
+            Transform other = parent.transform;
+            Vector3 position = other.InverseTransformPoint(own.position);
+            Quaternion rotation = Quaternion.Inverse(other.rotation) * own.rotation;
+            Dictionary<string, object> attachment = new Dictionary<string, object>
+            {
+                { "parent", (double)parent.persistentId },
+                { "parentTitle", parent.partInfo.title },
+                { "position", new Dictionary<string, object>
+                    { { "x", (double)position.x }, { "y", (double)position.y }, { "z", (double)position.z } } },
+                { "rotation", new Dictionary<string, object>
+                    {
+                        { "x", (double)rotation.x }, { "y", (double)rotation.y }, { "z", (double)rotation.z },
+                        { "w", (double)rotation.w }
+                    } }
+            };
+            AttachNode node = part.FindAttachNodeByPart(parent);
+            AttachNode parentNode = parent.FindAttachNodeByPart(part);
+            if (node != null && parentNode != null)
+            {
+                Vector3 nodePoint = own.TransformPoint(node.position);
+                Vector3 parentPoint = other.TransformPoint(parentNode.position);
+                Vector3 nodeAxis = own.TransformDirection(node.orientation);
+                Vector3 parentAxis = other.TransformDirection(parentNode.orientation);
+                attachment["node"] = node.id;
+                attachment["parentNode"] = parentNode.id;
+                attachment["nodeGap"] = (double)(nodePoint - parentPoint).magnitude;
+                attachment["nodeAngle"] = (double)Vector3.Angle(nodeAxis, -parentAxis);
+            }
+            return attachment;
+        }
+
         /// <summary>The answer of locate_part.</summary>
         private static Dictionary<string, object> Describe(Part part, Sight sight)
         {
@@ -825,6 +872,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 }
                 : null;
             answer["interfaceOverPoint"] = sight.Interface;
+            answer["attachment"] = Attachment(part);
             if (camera != null)
             {
                 answer["camera"] = new Dictionary<string, object>
