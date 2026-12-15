@@ -78,11 +78,19 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 ClickPartMenuField);
             yield return new Tool("list_docking_ports",
                 "Lists the docking ports of the active or another loaded vessel: part id, title, state, the port " +
-                "it is docked to, and whether its window offers Undock (one port of a pair does; " +
+                "it is docked to, how far apart the two ports' docking nodes stand (millimetres and degrees, the " +
+                "gap seen between them), and whether its window offers Undock (one port of a pair does; " +
                 "press_part_button undocks).",
                 Schema.Object(
                     Schema.P("vessel", "string", "the vessel's id or name, as list_vessels gives them (default: the active vessel)")),
                 ListDockingPorts) { Concurrent = true };
+            yield return new Tool("list_autostruts",
+                "Lists the autostruts of the active or another loaded vessel, as Show Autostruts of the Alt+F12 " +
+                "menu draws them: each part whose autostrut mode is not Off, its mode, and the parts its autostruts " +
+                "go to (id, title); none while the game builds them again.",
+                Schema.Object(
+                    Schema.P("vessel", "string", "the vessel's id or name, as list_vessels gives them (default: the active vessel)")),
+                ListAutoStruts) { Concurrent = true };
         }
 
         private static IEnumerator ListParts(ToolCall call)
@@ -468,19 +476,89 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 foreach (ModuleDockingNode node in p.FindModulesImplementing<ModuleDockingNode>())
                 {
                     BaseEvent undock = node.Events["Undock"];
+                    ModuleDockingNode other = node.otherNode;
+                    bool paired = other != null && other.part != null && node.nodeTransform != null &&
+                        other.nodeTransform != null;
                     ports.Add(new Dictionary<string, object>
                     {
                         { "id", (double)p.persistentId },
                         { "title", p.partInfo.title },
                         { "state", node.fsm != null ? node.fsm.currentStateName : null },
-                        { "dockedTo", node.otherNode != null && node.otherNode.part != null
-                            ? (object)(double)node.otherNode.part.persistentId : null },
+                        { "dockedTo", other != null && other.part != null
+                            ? (object)(double)other.part.persistentId : null },
+                        // Two ports docked against each other: their nodes at the same point, facing each other.
+                        { "nodeGapMm", paired ? (object)(double)((node.nodeTransform.position -
+                            other.nodeTransform.position).magnitude * 1000f) : null },
+                        { "nodeGapDegrees", paired ? (object)(double)Vector3.Angle(node.nodeTransform.forward,
+                            -other.nodeTransform.forward) : null },
                         // The window shows an event's button while the event is active and shown in flight.
                         { "offersUndock", undock != null && undock.active && undock.guiActive }
                     });
                 }
             }
             call.Text(ports);
+        }
+
+        /// <summary>The autostruts a part holds; private in the game.</summary>
+        private static readonly System.Reflection.FieldInfo AutoStrutJoints =
+            typeof(Part).GetField("autoStrutJoints", System.Reflection.BindingFlags.Instance |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
+
+        private static IEnumerator ListAutoStruts(ToolCall call)
+        {
+            if (!Require.Flight(call))
+            {
+                yield break;
+            }
+            Vessel vessel = FlightGlobals.ActiveVessel;
+            if (call.Has("vessel"))
+            {
+                string error;
+                vessel = Lookup.FindVessel(call.String("vessel"), out error);
+                if (vessel == null)
+                {
+                    call.Fail(error);
+                    yield break;
+                }
+                if (!vessel.loaded)
+                {
+                    call.Fail(vessel.vesselName + " is not loaded: its parts are not in the scene");
+                    yield break;
+                }
+            }
+            List<object> parts = new List<object>();
+            foreach (Part p in vessel.parts)
+            {
+                if (p.autoStrutMode == Part.AutoStrutMode.Off)
+                {
+                    continue;
+                }
+                List<object> to = new List<object>();
+                List<PartJoint> joints = AutoStrutJoints != null ? AutoStrutJoints.GetValue(p) as List<PartJoint> : null;
+                if (joints != null)
+                {
+                    foreach (PartJoint j in joints)
+                    {
+                        if (j == null || j.Target == null)
+                        {
+                            continue;
+                        }
+                        to.Add(new Dictionary<string, object>
+                        {
+                            { "id", (double)j.Target.persistentId },
+                            { "title", j.Target.partInfo.title }
+                        });
+                    }
+                }
+                parts.Add(new Dictionary<string, object>
+                {
+                    { "id", (double)p.persistentId },
+                    { "title", p.partInfo.title },
+                    { "mode", p.autoStrutMode.ToString() },
+                    { "to", to }
+                });
+            }
+            call.Text(parts);
         }
 
         /// <summary>
