@@ -690,6 +690,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 return sight;
             }
             List<Vector2> visible = new List<Vector2>();
+            bool[,] shows = new bool[GridSide, GridSide];
             for (int i = 0; i < GridSide; i++)
             {
                 for (int j = 0; j < GridSide; j++)
@@ -718,6 +719,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     {
                         sight.Visible++;
                         visible.Add(point);
+                        shows[i, j] = true;
                         if (InterfaceAt(point).Count == 0)
                         {
                             sight.Clear++;
@@ -729,20 +731,40 @@ namespace com.github.lhervier.ksp.util.mcpserver
             {
                 return sight;
             }
-            // The visible point nearest the middle of the visible ones, the first one free of the interface.
+            // The visible point nearest the middle of the visible ones, the first one free of the interface. Points whose
+            // four neighbours on the grid show the part too come first: on a hollow part (a decoupler seen face on),
+            // the middle lies in the hole, and the visible point nearest it, on the inner edge, is a pixel away from
+            // the part behind. A point is only taken when, rounded to the pixel the mouse will be put at, the game
+            // still sees the pointer over the part.
             Vector2 middle = Vector2.zero;
             foreach (Vector2 p in visible)
             {
                 middle += p;
             }
             middle /= visible.Count;
-            visible.Sort((a, b) => (a - middle).sqrMagnitude.CompareTo((b - middle).sqrMagnitude));
-            foreach (Vector2 p in visible)
+            List<Vector2> inner = new List<Vector2>();
+            for (int i = 1; i < GridSide - 1; i++)
             {
-                List<string> over = InterfaceAt(p);
-                if (over.Count == 0)
+                for (int j = 1; j < GridSide - 1; j++)
                 {
-                    sight.Point = p;
+                    if (shows[i, j] && shows[i - 1, j] && shows[i + 1, j] && shows[i, j - 1] && shows[i, j + 1])
+                    {
+                        inner.Add(new Vector2(
+                            screen.xMin + (i + 0.5f) * screen.width / GridSide,
+                            screen.yMin + (j + 0.5f) * screen.height / GridSide));
+                    }
+                }
+            }
+            visible.Sort((a, b) => (a - middle).sqrMagnitude.CompareTo((b - middle).sqrMagnitude));
+            inner.Sort((a, b) => (a - middle).sqrMagnitude.CompareTo((b - middle).sqrMagnitude));
+            List<Vector2> candidates = new List<Vector2>(inner);
+            candidates.AddRange(visible);
+            foreach (Vector2 p in candidates)
+            {
+                Vector2 pixel = new Vector2(Mathf.Round(p.x), Mathf.Round(p.y));
+                if (InterfaceAt(pixel).Count == 0 && HoveredPart(camera, pixel) == part)
+                {
+                    sight.Point = pixel;
                     return sight;
                 }
             }
