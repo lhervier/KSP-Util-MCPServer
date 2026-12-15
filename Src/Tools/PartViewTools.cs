@@ -51,6 +51,16 @@ namespace com.github.lhervier.ksp.util.mcpserver
             { ConstructionMode.Rotate, typeof(EVAConstructionToolsUI).GetField("rotateButton", BindingFlags.Instance | BindingFlags.NonPublic) }
         };
 
+        private static readonly Dictionary<string, Space> Spaces = new Dictionary<string, Space>
+        {
+            { "absolute", Space.World },
+            { "local", Space.Self }
+        };
+
+        /// <summary>The button of EVAConstructionModeEditor that switches the gizmo between Absolute and Local.</summary>
+        private static readonly FieldInfo CoordSpaceButton =
+            typeof(EVAConstructionModeEditor).GetField("coordSpaceBtn", Private);
+
         /// <summary>The axes of a gizmo, in its own frame.</summary>
         private static readonly Dictionary<string, Vector3> GizmoAxes = new Dictionary<string, Vector3>
         {
@@ -98,12 +108,16 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     Schema.P("part", "number", "the part's id, as list_parts gives it (default: back to the active vessel)")),
                 AimCamera) { Concurrent = true };
             yield return new Tool("construction_tool",
-                "Opens or closes the EVA construction panel and picks its Place, Move or Rotate tool, as their " +
-                "buttons do (an engineer on EVA only). Answers with the panel, the tool in use and the selected " +
-                "part; without arguments, only reads.",
+                "Opens or closes the EVA construction panel, picks its Place, Move or Rotate tool, and switches " +
+                "the gizmo of the selected part between Absolute and Local, as their buttons do (an engineer on " +
+                "EVA only). Answers with the panel, the tool in use, the selected part and the gizmo's space; " +
+                "without arguments, only reads.",
                 Schema.Object(
                     Schema.P("panel", "string", "open or close (default: left as it is)"),
-                    Schema.P("tool", "string", "place, move or rotate (default: left as it is)")),
+                    Schema.P("tool", "string", "place, move or rotate (default: left as it is)"),
+                    Schema.P("space", "string",
+                        "absolute or local, the gizmo of the part selected with the Move or Rotate tool " +
+                        "(default: left as it is)")),
                 ConstructionTool);
             yield return new Tool("construction_gizmo",
                 "Drags the gizmo of the part selected in EVA construction as the mouse drags a handle: Move along " +
@@ -289,14 +303,62 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 button.isOn = true;
                 yield return null;
             }
+            if (call.Has("space"))
+            {
+                Space space;
+                if (!call.Choice("space", null, Spaces, out space))
+                {
+                    yield break;
+                }
+                Space? current = GizmoSpace(controller.evaEditor);
+                if (current == null)
+                {
+                    call.Fail("No gizmo: select a part with the Move or Rotate tool first");
+                    yield break;
+                }
+                if (current.Value != space)
+                {
+                    Button button = controller.evaEditor != null
+                        ? (Button)CoordSpaceButton.GetValue(controller.evaEditor) : null;
+                    if (button == null || !button.gameObject.activeInHierarchy || !button.IsInteractable())
+                    {
+                        call.Fail("The button of the gizmo's space does not show");
+                        yield break;
+                    }
+                    // Its listener is ChangeCoordSpace, as when the player clicks it.
+                    button.onClick.Invoke();
+                    yield return null;
+                }
+            }
             Part selected = controller.evaEditor != null ? controller.evaEditor.SelectedPart : null;
+            Space? gizmoSpace = GizmoSpace(controller.evaEditor);
             call.Text(new Dictionary<string, object>
             {
                 { "panelOpen", ConstructionOpen(controller) },
                 { "tool", controller.evaEditor != null ? controller.evaEditor.EVAConstructionMode.ToString() : null },
                 { "selectedPart", selected != null ? (object)(double)selected.persistentId : null },
-                { "selectedTitle", selected != null ? selected.partInfo.title : null }
+                { "selectedTitle", selected != null ? selected.partInfo.title : null },
+                { "space", gizmoSpace == null ? null : (gizmoSpace.Value == Space.World ? "absolute" : "local") }
             });
+        }
+
+        /// <summary>
+        /// The space of the gizmo of the selected part: the Move gizmo's when there is one, else the Rotate gizmo's,
+        /// as the game's button reads it; null without a gizmo.
+        /// </summary>
+        private static Space? GizmoSpace(EVAConstructionModeEditor editor)
+        {
+            if (editor == null)
+            {
+                return null;
+            }
+            GizmoOffset offset = (GizmoOffset)EditorGizmoOffset.GetValue(editor);
+            if (offset != null)
+            {
+                return offset.CoordSpace;
+            }
+            GizmoRotate rotate = (GizmoRotate)EditorGizmoRotate.GetValue(editor);
+            return rotate != null ? (Space?)rotate.CoordSpace : null;
         }
 
         private static IEnumerator ConstructionGizmo(ToolCall call)
