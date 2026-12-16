@@ -45,8 +45,10 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 "Lists the vessels of the game: id, name, situation, body, whether each is loaded and packed, " +
                 "whether it is the active vessel or its target, its distance from the active vessel in metres, " +
                 "its speed relative to the surface (srfSpeed, m/s), and its position in the rotating frame of " +
-                "its body (surfacePosition: x, y, z in metres from the body's centre), fixed for a vessel at rest.",
-                Schema.Object(), ListVessels) { Concurrent = true };
+                "its body (surfacePosition: x, y, z in metres from the body's centre), fixed for a vessel at rest. " +
+                "loaded leaves out the vessels not loaded (asteroids, comets, vessels far away).",
+                Schema.Object(Schema.P("loaded", "boolean", "only the loaded vessels (default false)")),
+                ListVessels) { Concurrent = true };
             yield return new Tool("get_terrain",
                 "Reads the terrain of a body at a point, as the game computes it: the body's radius, the height " +
                 "of the terrain above it, whether the sea covers it, and its slope and roughness (the largest " +
@@ -114,10 +116,11 @@ namespace com.github.lhervier.ksp.util.mcpserver
             Vessel active = FlightGlobals.ActiveVessel;
             ITargetable target = FlightGlobals.fetch.VesselTarget;
             Vessel targetVessel = target != null ? target.GetVessel() : null;
+            bool loadedOnly = call.Bool("loaded");
             List<object> vessels = new List<object>();
             foreach (Vessel v in FlightGlobals.Vessels)
             {
-                if (v == null)
+                if (v == null || (loadedOnly && !v.loaded))
                 {
                     continue;
                 }

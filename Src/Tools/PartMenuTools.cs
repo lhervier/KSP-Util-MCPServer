@@ -25,9 +25,10 @@ namespace com.github.lhervier.ksp.util.mcpserver
             yield return new Tool("list_parts",
                 "Lists the parts of the active or another loaded vessel: id (persistent id, taken by the other " +
                 "part tools), name, title, resources, whether its window is open and pinned, and for a wheel " +
-                "whether it is grounded. On EVA the active vessel is the kerbal.",
+                "whether it is grounded. On EVA the active vessel is the kerbal. brief gives the id and name only.",
                 Schema.Object(
-                    Schema.P("vessel", "string", "the vessel's id or name, as list_vessels gives them (default: the active vessel)")),
+                    Schema.P("vessel", "string", "the vessel's id or name, as list_vessels gives them (default: the active vessel)"),
+                    Schema.P("brief", "boolean", "only the id and name of each part (default false)")),
                 ListParts) { Concurrent = true };
             yield return new Tool("part_menu",
                 "Works part action windows as the mouse does, then reads them as read_part_menus: open (right " +
@@ -115,9 +116,20 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     yield break;
                 }
             }
+            bool brief = call.Bool("brief");
             List<object> parts = new List<object>();
             foreach (Part p in vessel.parts)
             {
+                // For a script that only counts or finds parts: the rest is most of the answer's weight.
+                if (brief)
+                {
+                    parts.Add(new Dictionary<string, object>
+                    {
+                        { "id", (double)p.persistentId },
+                        { "name", p.partInfo.name }
+                    });
+                    continue;
+                }
                 List<object> resources = new List<object>();
                 foreach (PartResource r in p.Resources)
                 {
