@@ -124,7 +124,8 @@ namespace com.github.lhervier.ksp.util.mcpserver
             {
                 request.Stop();
             }
-            call.Text(GameState.State());
+            // Only the tools that offer brief (load_save) have it among their arguments.
+            call.Text(GameState.State(call.Bool("brief")));
         }
 
         /// <summary>The surface object that carries the space centre's camera, private to SpaceCenterCamera2.</summary>

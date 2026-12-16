@@ -32,6 +32,51 @@ namespace com.github.lhervier.ksp.util.mcpserver
             _lastShift = double.NaN;
         }
 
+        /// <summary>
+        /// The state of the game, whole or, with brief, the scene, the time and, for the active vessel, its name,
+        /// situation, height above the terrain and speed, and what a kerbal on EVA is doing: about a fifth of the
+        /// whole, for a script that reads only those.
+        /// </summary>
+        public static Dictionary<string, object> State(bool brief)
+        {
+            Dictionary<string, object> state = State();
+            if (!brief)
+            {
+                return state;
+            }
+            Dictionary<string, object> shorter = new Dictionary<string, object>();
+            foreach (string key in new[] { "scene", "paused", "ut", "loading" })
+            {
+                if (state.ContainsKey(key))
+                {
+                    shorter[key] = state[key];
+                }
+            }
+            object found;
+            if (state.TryGetValue("vessel", out found))
+            {
+                Dictionary<string, object> vessel = (Dictionary<string, object>)found;
+                Dictionary<string, object> kept = new Dictionary<string, object>();
+                foreach (string key in new[] { "name", "situation", "heightFromTerrain", "surfaceSpeed", "destroyed" })
+                {
+                    if (vessel.ContainsKey(key))
+                    {
+                        kept[key] = vessel[key];
+                    }
+                }
+                if (vessel.TryGetValue("eva", out found))
+                {
+                    Dictionary<string, object> eva = (Dictionary<string, object>)found;
+                    kept["eva"] = new Dictionary<string, object>
+                    {
+                        { "state", eva["state"] }, { "onLadder", eva["onLadder"] }, { "ragdoll", eva["ragdoll"] }
+                    };
+                }
+                shorter["vessel"] = kept;
+            }
+            return shorter;
+        }
+
         /// <summary>The state of the game, as a dictionary ready to be written as JSON.</summary>
         public static Dictionary<string, object> State()
         {

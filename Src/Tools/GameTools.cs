@@ -34,7 +34,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     Schema.P("folder", "string", "the game's folder under saves/ (default: the game being played)"),
                     Schema.P("save", "string", "the save's name, without .sfs", true),
                     Schema.P("wait", "string", "physics (the default): until physics runs on the active vessel; " +
-                        "loaded: until it is loaded, on rails or not")),
+                        "loaded: until it is loaded, on rails or not"),
+                    Schema.P("brief", "boolean", "answer with a short state: scene, time, the vessel's name, situation, " +
+                        "height and speed, the kerbal's state (default false)")),
                 LoadSave);
             yield return new Tool("open_game",
                 "Opens a game's persistent save from any scene, as Resume Game does, always at the space centre, " +

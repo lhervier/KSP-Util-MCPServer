@@ -60,7 +60,7 @@ paints the ground of Kerbin with the wrong texture until the space centre has be
 | `open_game` | opens a game's `persistent` save from any scene, the main menu included, as *Resume Game* does: always at the space centre, written back as `persistent`; returns once the buildings are set up |
 | `new_game` | starts a new career, science or sandbox game from the main menu, as *New Game* does at the Normal difficulty; a career's starting funds and funds penalties can be changed as the sliders of the Custom difficulty do |
 | `play_mission` | starts a mission of Making History from the main menu, from its start, as *Restart* then *Play* of *Play Missions* do: in the scene the mission starts in, flight included, the one way into flight that skips the space centre |
-| `load_save` | loads a save into flight, as the quickload does, from the space centre or from flight only |
+| `load_save` | loads a save into flight, as the quickload does, from the space centre or from flight only; with `brief`, a short state in answer |
 | `save_game` | saves the game as it is now under a name, as a quicksave does; refused, as a quicksave is, when the game is not clear to save (a kerbal on a ladder, a vessel moving over the ground...) |
 | `launch_vessel` | launches a vessel from its `.craft` file at a launch site, from the space centre or one of its editors only, with the crew the editor would give it or the kerbals named, their inventories emptied or not, as the editor's Launch button does; refuses a launch site the game does not offer, and a craft with parts not yet unlocked, or too heavy, too large or of too many parts for the level of its site and its editor |
 | `list_launch_sites` | the launch sites a vessel can be launched at, as the editors' launch site selector offers them: the name `launch_vessel` takes, the name shown, the editor, the body, what places the site (the space centre, a `PQSCity` or a `PQSCity2`), and where its first spawn point lies |
@@ -130,9 +130,9 @@ is closed.
 
 A drive stops, the rover braked, when it tips over, when it runs away at twice the speed asked, when the
 active vessel changes or when the flight ends.
-| `set_eva_controls` | holds the movement keys of a kerbal on EVA: forward, back, left or right of where it faces, walking or running, as the keys do with the camera behind it; on a ladder, climbs up or down |
-| `walk` | walks or runs a kerbal on EVA along a heading for a distance, then waits for it to stand still |
-| `walk_to` | walks or runs a kerbal on EVA to a latitude and longitude, and stops there |
+| `set_eva_controls` | holds the movement keys of a kerbal on EVA: forward, back, left or right of where it faces, walking or running, as the keys do with the camera behind it; on a ladder, climbs up or down; with `brief`, a short state in answer |
+| `walk` | walks or runs a kerbal on EVA along a heading for a distance, then waits for it to stand still; with `brief`, a short state in answer |
+| `walk_to` | walks or runs a kerbal on EVA to a latitude and longitude, and stops there; with `brief`, a short state in answer |
 
 A walk stops when the kerbal gets no further for five seconds, and fails when it falls over, grabs a
 ladder, or when the active vessel changes. `get_state` tells, for a kerbal on EVA, where it faces, what it

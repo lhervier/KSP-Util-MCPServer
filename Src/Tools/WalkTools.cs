@@ -34,7 +34,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 Schema.Object(
                     Schema.P("forward", "number", "positive forward, negative back"),
                     Schema.P("right", "number", "positive right, negative left"),
-                    Schema.P("run", "boolean", "run instead of walking (default false)")),
+                    Schema.P("run", "boolean", "run instead of walking (default false)"),
+                    Schema.P("brief", "boolean", "answer with a short state: scene, time, the vessel's name, situation, " +
+                        "height and speed, the kerbal's state (default false)")),
                 SetEvaControls);
             yield return new Tool(WalkTool,
                 "Walks the active EVA kerbal along a heading for a distance, then lets go and waits until it " +
@@ -43,7 +45,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 Schema.Object(
                     Schema.P("heading", "number", "degrees from north towards east", true),
                     Schema.P("distance", "number", "metres to walk, straight from the start (default 10)"),
-                    Schema.P("run", "boolean", "run instead of walking (default false)")),
+                    Schema.P("run", "boolean", "run instead of walking (default false)"),
+                    Schema.P("brief", "boolean", "answer with a short state: scene, time, the vessel's name, situation, " +
+                        "height and speed, the kerbal's state (default false)")),
                 Walk);
             yield return new Tool(WalkToTool,
                 "Walks the active EVA kerbal to a latitude and longitude (running if asked, until 3 m away), lets " +
@@ -53,7 +57,9 @@ namespace com.github.lhervier.ksp.util.mcpserver
                     Schema.P("latitude", "number", "degrees", true),
                     Schema.P("longitude", "number", "degrees", true),
                     Schema.P("tolerance", "number", "metres from the target to stop at (default 0.3)"),
-                    Schema.P("run", "boolean", "run while far from the target (default false)")),
+                    Schema.P("run", "boolean", "run while far from the target (default false)"),
+                    Schema.P("brief", "boolean", "answer with a short state: scene, time, the vessel's name, situation, " +
+                        "height and speed, the kerbal's state (default false)")),
                 WalkTo);
         }
 
@@ -128,7 +134,7 @@ namespace com.github.lhervier.ksp.util.mcpserver
             {
                 yield return new WaitForFixedUpdate();
             }
-            call.Text(GameState.State());
+            call.Text(GameState.State(call.Bool("brief")));
         }
 
         private static IEnumerator Walk(ToolCall call)
@@ -179,13 +185,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
             }
             if (trouble != null)
             {
-                call.Fail("Stopped: " + trouble + ". " + Json.Write(GameState.State()));
+                call.Fail("Stopped: " + trouble + ". " + Json.Write(GameState.State(call.Bool("brief"))));
                 yield break;
             }
             yield return Settle(v);
             double fn, fe;
             Geo.Offset(v, startLat, startLon, out fn, out fe);
-            Dictionary<string, object> state = GameState.State();
+            Dictionary<string, object> state = GameState.State(call.Bool("brief"));
             state["stoppedBecause"] = reason;
             state["walked"] = Math.Sqrt(fn * fn + fe * fe);
             state["walkedAtRelease"] = walked;
@@ -252,13 +258,13 @@ namespace com.github.lhervier.ksp.util.mcpserver
             }
             if (trouble != null)
             {
-                call.Fail("Stopped: " + trouble + ". " + Json.Write(GameState.State()));
+                call.Fail("Stopped: " + trouble + ". " + Json.Write(GameState.State(call.Bool("brief"))));
                 yield break;
             }
             yield return Settle(v);
             double fn, fe;
             Geo.Offset(v, lat, lon, out fn, out fe);
-            Dictionary<string, object> state = GameState.State();
+            Dictionary<string, object> state = GameState.State(call.Bool("brief"));
             state["missedBy"] = new Dictionary<string, object>
             {
                 { "metres", Math.Sqrt(fn * fn + fe * fe) },
