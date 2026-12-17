@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using KSP.UI.Screens;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace com.github.lhervier.ksp.util.mcpserver
 {
@@ -18,13 +19,14 @@ namespace com.github.lhervier.ksp.util.mcpserver
         // massCapacity show, plus the part held while it previews a store.
         private static readonly FieldInfo VolumeOccupied = typeof(ModuleInventoryPart).GetField("volumeOccupied", Private);
         private static readonly FieldInfo MassOccupied = typeof(ModuleInventoryPart).GetField("massOccupied", Private);
+        private static readonly FieldInfo GroupButton = typeof(UIPartActionGroup).GetField("button", Private);
 
         public static IEnumerable<Tool> All()
         {
             yield return new Tool("read_inventories",
                 "Reads the inventories shown (part windows, EVA construction or cargo panel, editor panel): part, " +
                 "kerbal, volume and mass, slots with part, quantity and on-screen point for mouse_click, " +
-                "collapsed; and the part held by the mouse (held), with its stack and source slot.",
+                "collapsed, with the point that expands it (expand); and the part held by the mouse (held), with its stack and source slot.",
                 Schema.Object(), ReadInventories) { Concurrent = true };
         }
 
@@ -78,6 +80,17 @@ namespace com.github.lhervier.ksp.util.mcpserver
             if (BlockedByCanvasGroup(inventory.transform))
             {
                 described["collapsed"] = true;
+                // The header of the group, which a click expands: the button of its UIPartActionGroup.
+                UIPartActionGroup group = inventory.GetComponentInParent<UIPartActionGroup>();
+                Button header = group != null ? GroupButton.GetValue(group) as Button : null;
+                if (header != null)
+                {
+                    Dictionary<string, object> place = StationTools.RowPlace((RectTransform)header.transform);
+                    described["expand"] = new Dictionary<string, object>
+                    {
+                        { "x", place["x"] }, { "y", place["y"] }, { "inView", place["inView"] }
+                    };
+                }
             }
             List<object> slots = new List<object>();
             foreach (UIPartActionInventorySlot slot in inventory.slotButton)
