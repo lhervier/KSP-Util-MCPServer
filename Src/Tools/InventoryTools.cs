@@ -21,6 +21,22 @@ namespace com.github.lhervier.ksp.util.mcpserver
         private static readonly FieldInfo MassOccupied = typeof(ModuleInventoryPart).GetField("massOccupied", Private);
         private static readonly FieldInfo GroupButton = typeof(UIPartActionGroup).GetField("button", Private);
 
+        // Private in ModuleInventoryPart: the ground part being placed in front of the kerbal after the deploy icon of
+        // its slot was clicked, the slot it comes from, the checks the jump key makes before it deploys it, and what
+        // ModuleInventoryPart.Update does then.
+        private static readonly FieldInfo PlacedPart = typeof(ModuleInventoryPart).GetField("selectedPart", Private);
+        private static readonly FieldInfo PendingIndex = typeof(ModuleInventoryPart).GetField("placementPendingIndex", Private);
+        private static readonly FieldInfo FullyCreated = typeof(ModuleInventoryPart).GetField("partFullyCreated", Private);
+        private static readonly FieldInfo InsideCap = typeof(ModuleInventoryPart).GetField("placementInsideCap", Private);
+        private static readonly FieldInfo OnTerrain = typeof(ModuleInventoryPart).GetField("placementonTerrain", Private);
+        private static readonly FieldInfo CoolDown = typeof(ModuleInventoryPart).GetField("placementCoolDown", Private);
+        private static readonly FieldInfo CoolDownTimer = typeof(ModuleInventoryPart).GetField("placementCooldownTimer", Private);
+        private static readonly MethodInfo DeletePartObject = typeof(ModuleInventoryPart).GetMethod("DeletePartObject", Private);
+        private static readonly FieldInfo Grid = typeof(ModuleInventoryPart).GetField("grid", Private);
+        private static readonly MethodInfo DeployGroundPart = typeof(ModuleInventoryPart).GetMethod("DeployGroundPart", Private);
+        // Protected in ModuleGroundPart: true once the part is riveted to the ground, its screws in.
+        private static readonly FieldInfo DeployedOnGround = typeof(ModuleGroundPart).GetField("deployedOnGround", Private);
+
         public static IEnumerable<Tool> All()
         {
             yield return new Tool("read_inventories",
@@ -28,6 +44,97 @@ namespace com.github.lhervier.ksp.util.mcpserver
                 "kerbal, volume and mass, slots with part, quantity and on-screen point for mouse_click, " +
                 "collapsed, with the point that expands it (expand); and the part held by the mouse (held), with its stack and source slot.",
                 Schema.Object(), ReadInventories) { Concurrent = true };
+            yield return new Tool("deploy_ground_part",
+                "Deploys the ground part shown in front of the kerbal on EVA being flown, once the deploy icon of its " +
+                "inventory slot was clicked, as the jump key (Space) does: refused, as the key is, while the part " +
+                "touches something, is not fully created, is out of reach or off the ground. Waits until the new " +
+                "vessel is riveted to the ground, its screws in, and answers with its id and name.",
+                Schema.Object(
+                    Schema.P("timeout", "number", "seconds to wait for the part to be riveted (default 20)")),
+                DeployGroundPartTool);
+        }
+
+        private static IEnumerator DeployGroundPartTool(ToolCall call)
+        {
+            Vessel vessel = FlightGlobals.ActiveVessel;
+            if (vessel == null || !vessel.isEVA)
+            {
+                call.Fail("the active vessel is not a kerbal on EVA");
+                yield break;
+            }
+            ModuleInventoryPart module = vessel.rootPart.FindModuleImplementing<ModuleInventoryPart>();
+            Part placed = module != null ? (Part)PlacedPart.GetValue(module) : null;
+            if (placed == null)
+            {
+                call.Fail(vessel.vesselName + " is placing no part: click the deploy icon of its slot first");
+                yield break;
+            }
+            // The checks of ModuleInventoryPart.Update before it deploys the part on the jump key.
+            List<string> refused = new List<string>();
+            if (placed.currentCollisions.Count != 0)
+            {
+                refused.Add("it touches something");
+            }
+            if (!(bool)FullyCreated.GetValue(module))
+            {
+                refused.Add("it is not fully created yet");
+            }
+            if (!(bool)InsideCap.GetValue(module))
+            {
+                refused.Add("it is out of reach");
+            }
+            if (!(bool)OnTerrain.GetValue(module))
+            {
+                refused.Add("it is not on the ground");
+            }
+            if (refused.Count > 0)
+            {
+                call.Fail(placed.partInfo.title + " cannot be deployed there: " + string.Join(", ", refused.ToArray()));
+                yield break;
+            }
+
+            HashSet<System.Guid> before = new HashSet<System.Guid>();
+            foreach (Vessel known in FlightGlobals.Vessels)
+            {
+                before.Add(known.id);
+            }
+            // What ModuleInventoryPart.Update does on the jump key, in its order.
+            int index = (int)PendingIndex.GetValue(module);
+            StoredPart stored = module.storedParts[index];
+            Vector3 position = placed.transform.position;
+            Quaternion rotation = Quaternion.Inverse(vessel.mainBody.bodyTransform.rotation) * placed.transform.rotation;
+            DeletePartObject.Invoke(module, null);
+            DeployGroundPart.Invoke(module, new object[] { stored, position, rotation });
+            GameEvents.onDeployGroundPart.Fire(stored.partName);
+            module.ClearPartAtSlot(index);
+            UI_Grid grid = (UI_Grid)Grid.GetValue(module);
+            if (grid != null && grid.pawInventory != null && grid.pawInventory.gameObject.activeInHierarchy)
+            {
+                grid.pawInventory.DestroyItem(index);
+            }
+            PendingIndex.SetValue(module, -1);
+            CoolDown.SetValue(module, true);
+            CoolDownTimer.SetValue(module, Planetarium.GetUniversalTime());
+            FullyCreated.SetValue(module, false);
+
+            Vessel deployed = null;
+            float timeout = (float)call.Number("timeout", 20);
+            yield return Waits.Until(call, () =>
+            {
+                deployed = FlightGlobals.Vessels.Find(v => !before.Contains(v.id) && v.loaded);
+                ModuleGroundPart ground = deployed != null && deployed.rootPart != null
+                    ? deployed.rootPart.FindModuleImplementing<ModuleGroundPart>() : null;
+                return ground != null && (bool)DeployedOnGround.GetValue(ground);
+            }, timeout, stored.partName + " was not riveted to the ground " + timeout + " s after it was deployed");
+            if (!call.IsError)
+            {
+                call.Text(new Dictionary<string, object>
+                {
+                    { "id", deployed.id.ToString() },
+                    { "name", deployed.vesselName },
+                    { "deployedOnGround", true }
+                });
+            }
         }
 
         private static IEnumerator ReadInventories(ToolCall call)
